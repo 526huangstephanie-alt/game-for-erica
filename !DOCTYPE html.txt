@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Game for Erica</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #ffd6e7;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  overflow: hidden;
+  font-family: "Trebuchet MS", system-ui, sans-serif;
+}
+
+canvas {
+  background: linear-gradient(#ffb6d5, #ffd6e7);
+  border-radius: 18px;
+  box-shadow: 0 20px 50px rgba(0,0,0,.25);
+  touch-action: none;
+}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+  const scale = Math.min(window.innerWidth / 420, window.innerHeight / 640);
+  canvas.width = 420 * scale;
+  canvas.height = 640 * scale;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+let state = "menu";
+let score = 0;
+let frame = 0;
+
+// EASY PHYSICS
+const gravity = 0.32;
+const jump = -6.5;
+const speed = 2.3;
+
+const heart = {
+  x: 90,
+  y: 320,
+  r: 16,
+  vy: 0
+};
+
+let pipes = [];
+let collectibles = [];
+
+// INPUT (desktop + mobile)
+function flap() {
+  if (state === "menu") startGame();
+  else if (state === "game") heart.vy = jump;
+}
+document.addEventListener("click", flap);
+document.addEventListener("touchstart", e => {
+  e.preventDefault();
+  flap();
+});
+
+// GAME STATE
+function startGame() {
+  state = "game";
+  score = 0;
+  heart.y = 320;
+  heart.vy = 0;
+  pipes = [];
+  collectibles = [];
+}
+
+function endToValentine() {
+  state = "valentine";
+}
+
+function restartGame() {
+  state = "menu";
+}
+
+// OBJECT SPAWNS
+function spawnPipe() {
+  const gap = 175; // easier
+  const topHeight = Math.random() * 200 + 80;
+  pipes.push({
+    x: 420,
+    top: topHeight,
+    bottom: topHeight + gap,
+    passed: false
+  });
+
+  if (Math.random() < 0.7) {
+    collectibles.push({
+      x: 450,
+      y: topHeight + gap / 2,
+      r: 8,
+      collected: false
+    });
+  }
+}
+
+// DRAW HELPERS
+function drawHeart(x, y, s) {
+  ctx.fillStyle = "#ff3b7a";
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.bezierCurveTo(x - s, y - s, x - s * 1.4, y + s / 2, x, y + s * 1.6);
+  ctx.bezierCurveTo(x + s * 1.4, y + s / 2, x + s, y - s, x, y);
+  ctx.fill();
+}
+
+function drawPipe(p) {
+  ctx.fillStyle = "#ff82b2";
+  ctx.fillRect(p.x, 0, 54, p.top);
+  ctx.fillRect(p.x, p.bottom, 54, 640);
+}
+
+function floatingHearts() {
+  for (let i = 0; i < 10; i++) {
+    drawHeart((frame * 0.25 + i * 90) % 480, 120 + Math.sin(frame / 50 + i) * 35, 8);
+  }
+}
+
+// MAIN LOOP
+function update() {
+  frame++;
+  ctx.clearRect(0,0,420,640);
+
+  if (state === "menu") drawMenu();
+  if (state === "game") drawGame();
+  if (state === "valentine") drawValentine();
+
+  requestAnimationFrame(update);
+}
+
+// SCREENS
+function drawMenu() {
+  floatingHearts();
+
+  ctx.fillStyle = "#ff3b7a";
+  ctx.font = "bold 36px Trebuchet MS";
+  ctx.textAlign = "center";
+  ctx.fillText("Game for Erica", 210, 160);
+
+  ctx.font = "18px Trebuchet MS";
+  ctx.fillText("Get to score 36 for a surprise", 210, 200);
+
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(90, 250, 240, 220);
+
+  ctx.fillStyle = "#ff3b7a";
+  ctx.font = "bold 20px Trebuchet MS";
+  ctx.fillText("Best Boyfriend", 210, 285);
+
+  ctx.font = "16px Trebuchet MS";
+  for (let i = 0; i < 5; i++) {
+    ctx.fillText(`Tayon - ${40 - i}`, 210, 320 + i * 26);
+  }
+
+  drawButton("Tap to Start", 210, 520);
+}
+
+function drawGame() {
+  // clouds
+  ctx.fillStyle = "rgba(255,255,255,.6)";
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.arc((frame * 0.4 + i * 150) % 500, 100 + i * 40, 28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  heart.vy += gravity;
+  heart.y += heart.vy;
+
+  if (frame % 120 === 0) spawnPipe();
+
+  pipes.forEach(p => {
+    p.x -= speed;
+    drawPipe(p);
+
+    if (!p.passed && p.x + 54 < heart.x) {
+      score++;
+      p.passed = true;
+      if (score === 36) endToValentine();
+    }
+
+    if (
+      heart.x + heart.r > p.x &&
+      heart.x - heart.r < p.x + 54 &&
+      (heart.y - heart.r < p.top || heart.y + heart.r > p.bottom)
+    ) restartGame();
+  });
+
+  collectibles.forEach(c => {
+    c.x -= speed;
+    if (!c.collected) {
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (Math.hypot(heart.x - c.x, heart.y - c.y) < heart.r + c.r && !c.collected) {
+      c.collected = true;
+      score++;
+    }
+  });
+
+  drawHeart(heart.x, heart.y, heart.r);
+
+  ctx.fillStyle = "#ff3b7a";
+  ctx.font = "bold 24px Trebuchet MS";
+  ctx.fillText(score, 210, 42);
+
+  if (heart.y < -30 || heart.y > 670) restartGame();
+}
+
+function drawValentine() {
+  floatingHearts();
+
+  ctx.fillStyle = "#ff3b7a";
+  ctx.font = "bold 28px Trebuchet MS";
+  ctx.textAlign = "center";
+  ctx.fillText("Will you be my Valentine,", 210, 270);
+  ctx.fillText("please?", 210, 305);
+
+  drawButton("Yes", 140, 380);
+  drawButton("No", 280, 380);
+}
+
+function drawButton(text, x, y) {
+  ctx.fillStyle = "#ff5fa2";
+  ctx.beginPath();
+  ctx.roundRect(x - 70, y - 22, 140, 44, 22);
+  ctx.fill();
+
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 18px Trebuchet MS";
+  ctx.fillText(text, x, y + 6);
+}
+
+update();
+</script>
+</body>
+</html>
